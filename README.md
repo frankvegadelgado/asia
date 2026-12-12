@@ -1,1 +1,40 @@
-# asia
+# Siriaisa on almost-tree graphs
+
+Lean 4 formalization for *Siriaisa on almost-tree graphs* (`doc/paper.tex`). `formalization.yaml` is the machine-readable inventory; `doc/formalization.md` explains it.
+
+## Main result
+
+The results are stated for the output `S` of Siriaisa (its candidate `c18`, no larger than any other candidate). `AlmostTree.Siriaisa` records the properties of `S` that the proofs use (`IsSiriaisaOutput`, `IsGuidedSiriaisaOutput`: an independent dominating set no larger than the output of `c0`, with one vertex when `i(G) ≤ 1`) and proves for `S`: `siriaisa_additive` (`|S| ≤ i(G) + |X|`), `siriaisa_one_plus_eps`, `siriaisa_sqrt_ratio` (ratio `s` when `|X| ≤ s`, `s ≥ 2`), `guided_siriaisa_additive` and `guided_siriaisa_sqrt_ratio` (the linear-time configuration, when `C ∩ X` or `D* ∩ X` is a guided choice), `siriaisa_decides` (on a formula graph with `N < t`, `|S| ≤ N` exactly when the formula is satisfiable) and `guided_siriaisa_formula` (in the linear-time configuration, `|S| ≤ N` gives a satisfying assignment, and holds when a satisfying assignment is a guided choice). Certificates: `siriaisa_certificate` (`L ≤ i(G) ≤ |S| ≤ L + |X|` for the value `L = min_I (|I| + |D_I|)` that `c0` computes), `siriaisa_certified_ratio` (`|S| ≤ (1 + |X|/L) i(G)`), `siriaisa_optimal_of_eq` (`|S| = L` proves optimality), `siriaisa_forest` (exact when `X = ∅`), `ids_card_ge` and `siriaisa_formula_optimal` (on a formula graph with `N < t` every independent dominating set has at least `N` vertices, and on a satisfiable formula `|S| = N` is optimal). Dichotomy on formula graphs with `N < t` (`card_le_of_no_clause`, `formula_dichotomy`, `formula_card_eq_optimal`, `formula_eq_assignSet`, `formula_unique`, `sqrt_dichotomy`): every independent dominating set has exactly `N` vertices, and is then a satisfying assignment, its own literal set and a minimum one (the unique one when the satisfying assignment is unique), or has at least `t` vertices, which with `t = c²N²q + 2N` means more than `c√n` times the minimum. On unique and unsatisfiable formulas (`siriaisa_unique_planted`, `guided_formula_outcome`, `guided_unique_planted`, `guided_miss_of_large`, `guided_sqrt_outcome`): with a unique satisfying assignment `τ`, the output with the enumeration is the literal set of `τ`, and so is the linear-time output when that set is a guided choice; a linear-time output with at least `t` vertices shows that no guided choice is a satisfying assignment, and with `t = c²N²q + 2N` it exceeds `c√n` times the minimum. `unsat_card_ge`, `unsat_optimal_of_card_eq`: for an unsatisfiable formula whose clauses have at most `t` literals, never both literals of a variable, every independent dominating set has at least `t + N` vertices, so one with `t + N` vertices is minimum. The modules below prove the statements on `c0` that these rest on.
+
+Let `X` be a feedback vertex set of a graph `G` (`G - X` is a forest). For an independent set `I ⊆ X`, `Free G X I` is the set of vertices outside `X` with no neighbour in `I`; `D` is a minimum independent dominating set of `Free G X I` (computed by the tree dynamic program, `IsMinForestSol`), `Pending G X I D` is the set of vertices of `X` that `I ∪ D` leaves undominated, and `M` is a maximal independent set of it (`IsCompletion`). Then `I ∪ D ∪ M` is an independent dominating set of `G` (`AlmostTree.choice_isIDS`). The certified candidate `c0` of Siriaisa 0.1.0 keeps the smallest such set over all independent `I ⊆ X` (`IsC0Output`): it is an independent dominating set (`c0_isIDS`) with at most `|C| + |X|` vertices for every independent dominating set `C` (`c0_additive`), `|I| + |D|` minimised over `I` is a lower bound on `|C|` (`c0_lower_bound`), the two differ by at most `|X|` (`c0_gap`), the ratio is at most `1 + |X|/|C|` (`c0_ratio`), and `|X| ≤ ε|C|` gives at most `(1 + ε)|C|` (`one_plus_eps`). An ensemble that keeps a set no larger than the output of `c0` inherits the bound (`one_plus_eps_of_ensemble_choice`). `forest_free` states that the part of `G` solved by the forest dynamic program is a forest when `G - X` is.
+
+`AlmostTree.Formula` treats the graph `G_{φ,t}` of a formula `φ` with `N` variables and `t` copies of every clause, the reduction from satisfiability of Siriaisa. The `2N` literal vertices form a feedback vertex set (`literals_forest`, `card_litSet`). A satisfying assignment is an independent dominating set of `N` vertices (`assign_isIDS`, `card_assignSet`), an independent dominating set with fewer than `t` vertices is a satisfying assignment (`decode_of_card_lt`), and an unsatisfiable formula forces at least `t` vertices (`unsat_card`). Hence a set within a factor `ρ` with `ρN < t` (`ratio_decides`), or within `i(G) + c|X|` with `N + 2cN < t` (`additive_decides`), decides satisfiability, and `c0` with the literal vertices as the modulator returns at most `N` vertices exactly when `φ` is satisfiable, for `N < t` (`c0_decides`). The paper derives that, unless P = NP, no polynomial-time algorithm approximates the problem within `n^(1-ε)` on graphs given with a feedback vertex set of at most `2n^ε` vertices, or returns at most `i(G) + c|X|` vertices.
+
+`AlmostTree.Sqrt` treats the graphs with a feedback vertex set of at most `⌊√n⌋` vertices. With `t = c²N²q + 2N` copies (`sqrtCopies`), the formula graph has `2N ≤ ⌊√n⌋` literal vertices (`litSet_le_sqrt`, `card_fvertex`) and `c√n · N < t` (`sqrt_gap`, `sqrt_bound_lt`), so a set within `c√n` of the optimum decides satisfiability (`sqrt_decides`): unless P = NP the problem is NP-hard on this class and not approximable within `c√n` in polynomial time. `c0_sqrt_ratio`: a set no larger than the output of `c0` with `|X| ≤ s`, `s ≥ 2`, and with one vertex when `i(G) ≤ 1` (the greedy strategy `c3`) has at most `s · i(G)` vertices; so Siriaisa with `c0` enumerating the independent subsets of `X` attains the ratio `⌊√n⌋`, in `O(2^⌊√n⌋ (n + m))` time. Siriaisa 0.1.0 also takes the part inside `X` from its other strategies (`I = c_j ∩ X` for `c1`…`c13`, a vote, `∅`, a greedy set) in linear time: the guided output (`IsGuidedOutput`, `guided_isIDS`) has at most `|C| + |X|` vertices whenever `C ∩ X` is among the choices (`guided_additive`), and the ratio `⌊√n⌋` whenever the part `D* ∩ X` of a minimum solution is (`guided_sqrt_ratio`).
+
+The tree dynamic program, the running time of `c0` (`O(2^k (n + m))` with `k = 8`, linear), the polynomial-time reductions and the subexponential algorithms for satisfiability reported by OpenAI and Anthropic are not formalized; they are cited in the paper.
+
+## References
+
+* F. Vega, *Siriaisa: Approximate Independent Dominating Set Solver*, Hexagon preprint `hexagon:2611.00043v2`; Python package `siriaisa` 0.1.0, <https://github.com/frankvegadelgado/mids>.
+* M. M. Halldórsson, *Approximating the minimum maximal independence number*, Information Processing Letters 46 (1993), 169–172.
+* S. A. Cook, *The complexity of theorem-proving procedures*, STOC 1971, 151–158.
+* R. Impagliazzo and R. Paturi, *On the complexity of k-SAT*, J. Comput. System Sci. 62 (2001), 367–375.
+* OpenAI, *The Exponential Time Hypothesis is False*, preprint (October 2026), <https://github.com/openai/math>.
+* Claude (Anthropic), *A 2^o(n) time algorithm for 3-SAT*, Hexagon preprint `hexagon:2610.00577v1` (October 2026).
+
+## Repository layout
+
+| Path | Content |
+| --- | --- |
+| `doc/paper.tex` | The manuscript. |
+| `doc/biblio.bib` | References. |
+| `doc/formalization.md` | What Lean proves, what is cited, what is not formalized. |
+| `formalization.yaml` | Module inventory. |
+| `AlmostTree/` | Lean 4 modules `Basic`, `Modulator`, `C0`, `Formula`, `Sqrt`, `Siriaisa`. |
+| `Challenge.lean`, `Solution.lean`, `comparator.json` | The 55 statements compared by `lake comparator`: `Challenge.lean` holds the definitions and proofs they need, and `Solution.lean` proves them from the modules. |
+| `scripts/` | `check-lean-sources.py`, `verify-comparator.sh`. |
+
+## Build
+
+`lake build` (Lean `v4.35.0-rc2`, Mathlib `v4.35.0-rc2`).

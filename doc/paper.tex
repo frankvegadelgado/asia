@@ -1,0 +1,411 @@
+\documentclass[11pt]{amsart}
+\IfFileExists{lmodern.sty}{\usepackage[T1]{fontenc}\usepackage{lmodern}}{}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{1.5em}
+\IfFileExists{geometry.sty}{\usepackage[letterpaper,left=0.75in,right=0.75in,top=0.7in,bottom=0.8in]{geometry}}{\setlength{\textwidth}{7in}\setlength{\textheight}{9.4in}\setlength{\oddsidemargin}{-0.25in}\setlength{\evensidemargin}{-0.25in}\setlength{\topmargin}{-0.5in}}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{remark}[theorem]{Remark}
+\title[Siriaisa on almost-tree graphs]{Siriaisa on almost-tree graphs}
+\author{Frank Vega}
+\address{Information Physics Institute, 840 W 67th St, Hialeah, FL 33012, USA}
+\email{vega.frank@gmail.com}
+\date{December 11, 2026}
+\subjclass[2020]{05C69, 68W25, 68Q17}
+\keywords{independent dominating set; feedback vertex set; almost-tree graphs; Siriaisa algorithm; approximation; satisfiability; Lean 4}
+\raggedbottom
+\begin{document}
+\begin{abstract}
+Let $X$ be a feedback vertex set of a graph $G$, so that $G-X$ is a forest, and let $i(G)$ be the size of a minimum independent dominating set. Siriaisa is an ensemble algorithm whose exact subproblems are forests, solved by a linear-time tree dynamic program, and which computes a feedback vertex set by a linear-time reducing-peeling. Its strategy $c_0$ builds an independent dominating set from an independent set $I\subseteq X$, a minimum independent dominating set of the forest of the vertices outside $X$ with no neighbour in $I$, and a maximal independent set of the vertices of $X$ left undominated. With every independent $I\subseteq X$ tried, the output $S$ of Siriaisa satisfies $\min_I(|I|+|D_I|)\le i(G)\le|S|\le\min(\max(1,\Delta)\,i(G),\,i(G)+|X|)$, in $O(n+m)$ time for $|X|\le8$; in a linear-time configuration, $c_0$ takes $I$ from the other strategies of Siriaisa. Unless $\mathrm{P}=\mathrm{NP}$, no polynomial-time algorithm approximates the problem within $n^{1-\varepsilon}$ on graphs given with a feedback vertex set of at most $2n^{\varepsilon}$ vertices, nor within $c\sqrt n$ when it has at most $\lfloor\sqrt n\rfloor$ vertices, nor returns at most $i(G)+c|X|$ vertices; on the latter class the output of Siriaisa is within $\lfloor\sqrt n\rfloor$, in $O(2^{\lfloor\sqrt n\rfloor}(n+m))$ time. The reduction from satisfiability with $t$ copies of every clause yields almost-trees whose $2N$ literal vertices form a feedback vertex set, and Siriaisa decides satisfiability on them. On $261$ graphs with up to $5000$ vertices, the output is optimal on $169$ of the $174$ graphs solved by an integer program and proved minimum from the output alone on $65$ of the $87$ others; on $30$ graphs with $|X|\le\lfloor\sqrt n\rfloor$ it is optimal on all, and on $40$ adversarial formula graphs it is proved minimum on all. The combinatorial statements are formalized in Lean~4.
+\end{abstract}
+\maketitle
+\section{Introduction}
+All graphs are finite and simple. A set $S$ of vertices of a graph $G$ is an independent dominating set if no two vertices of $S$ are adjacent and every vertex outside $S$ has a neighbour in $S$; $i(G)$ is the smallest size of such a set. A set $X$ of vertices is a feedback vertex set if $G-X$ is a forest, and the graphs for which a small $X$ is known are called almost-tree graphs. Minimum independent dominating set cannot be approximated within $n^{1-\varepsilon}$ for any $\varepsilon>0$ unless $\mathrm{P}=\mathrm{NP}$~\cite{halldorsson1993approximating}, and on a forest it is solved exactly by a linear-time dynamic program. Siriaisa~\cite{VegaSiriaisa2026,VegaSiriaisaPackage2026} is an ensemble of heuristics whose exact subproblems are forests.
+
+For vertex cover, a minimum cover of $G-X$ together with $X$ is a cover of $G$ with at most $\tau(G)+|X|$ vertices. For independent domination this fails: if $X$ contains the centre of a star, then $i(G)=1$ while the forest $G-X$ consists of isolated leaves and its minimum independent dominating set has the size of the star. The part of the solution that lies in $X$ has to be chosen. This is the contribution of Siriaisa to the problem, and the paper isolates what it gives on almost-tree graphs:
+\begin{itemize}
+\item an exact solver for the forest part: the conditioned tree dynamic program of Siriaisa computes a minimum independent dominating set of a forest in linear time (Lemma~\ref{lem:treedp}; \cite[Lemma~4.2]{VegaSiriaisa2026});
+\item a modulator without a caller: the reducing-peeling of Siriaisa computes a feedback vertex set in linear time, and it is empty on forests (Lemma~\ref{lem:peel}; \cite[Theorem~6.4]{VegaSiriaisa2026});
+\item the certified strategy $c_0$, which chooses the part of the solution inside $X$, with the additive bound $i(G)+|X|$, the certified lower bound $\min_I(|I|+|D_I|)$ and linear time for $|X|\le8$ (Sections~\ref{sec:c0} and~\ref{sec:time});
+\item the ensemble: the output of Siriaisa is a maximal independent set no larger than $c_0$, so it satisfies both the bound of $c_0$ and the bound $\max(1,\Delta)\,i(G)$ of Lemma~\ref{lem:delta} (\cite[Corollary~6.2]{VegaSiriaisa2026}; Corollary~\ref{cor:ensemble});
+\item the hard instances: the graph $G_{\varphi,t}$ of the reduction from satisfiability of Siriaisa~\cite[Definition~8.1]{VegaSiriaisa2026} is an almost-tree, on which $c_0$ decides satisfiability, and which gives the hardness of the problem on almost-tree graphs (Section~\ref{sec:formula}), down to the class of graphs with a feedback vertex set of $\lfloor\sqrt n\rfloor$ vertices, on which Siriaisa attains the ratio $\lfloor\sqrt n\rfloor$ (Section~\ref{sec:sqrt}), and in linear time whenever one of its other strategies proposes the part of a minimum solution inside $X$ (Section~\ref{sec:guided}).
+\end{itemize} Section~\ref{sec:siriaisa} describes the components of Siriaisa that are used, with their proofs; Section~\ref{sec:choice} builds, for each independent set $I\subseteq X$, an independent dominating set of $G$; Section~\ref{sec:c0} proves the bounds for the smallest of them; Section~\ref{sec:time} proves its running time; Section~\ref{sec:hard} proves the hardness of approximation on graphs with a feedback vertex set of at most $n^{\delta}$ vertices; Section~\ref{sec:formula} treats the graphs of formulas; Section~\ref{sec:sqrt} the graphs with a feedback vertex set of $\lfloor\sqrt n\rfloor$ vertices; Section~\ref{sec:cert} proves the certificates that the output provides; Section~\ref{sec:data} reports computed data; Section~\ref{sec:lean} describes the Lean formalization.
+\section{The components of Siriaisa}\label{sec:siriaisa}
+Siriaisa~\cite{VegaSiriaisa2026,VegaSiriaisaPackage2026} computes candidates $c_0,c_1,\dots,c_{18}$, each an independent dominating set of the input graph $G$, and returns $c_{18}$. The base strategies $c_0,\dots,c_{13}$ are computed first: $c_0$ is the certified almost-tree candidate of Sections~\ref{sec:c0} and~\ref{sec:guided}, $c_3$ is the greedy completion of the empty set (Lemma~\ref{lem:complete}), and $c_1,c_2,c_4,\dots,c_{13}$ are further constructions of independent dominating sets, among them spanning forests and induced forests solved by the dynamic program of Lemma~\ref{lem:treedp} and repaired by the completion of Lemma~\ref{lem:complete}, greedy maximal independent sets, and the feedback-core strategy $c_{11}$ that uses the feedback vertex set of Lemma~\ref{lem:peel}. The improvers $c_{14},\dots,c_{17}$ are local searches and recombinations of the earlier candidates, and $c_{18}$ is the smallest of the refinements of $c_0,\dots,c_{17}$; a refinement never returns a larger set. Hence
+\[
+|c_{18}|\le|c_j|\qquad(0\le j\le17).
+\]
+The implementation verifies that every candidate and the output are independent dominating sets of $G$, and stops with an error otherwise. The full algorithm is described in~\cite{VegaSiriaisa2026}; the components used in this paper are the following, with their proofs.
+
+\paragraph{Completion.} For a seed $P\subseteq V$, the completion~\cite[Algorithm~2]{VegaSiriaisa2026} first removes from $P$, one at a time, vertices that still have a neighbour in the current set, and then, while some vertex is undominated, adds the undominated vertex $v$ with the largest number $|N[v]\cap U|$ of undominated vertices in its closed neighbourhood, $U$ being the set of the undominated vertices. A bucket queue on these numbers gives $O(n+m)$ time.
+\begin{lemma}[Completion]\label{lem:complete}
+The completion of any seed is an independent dominating set of $G$. If some vertex $v$ satisfies $N[v]=V$, the completion of the empty seed, which is $c_3$, has exactly one vertex.
+\end{lemma}
+\begin{proof}
+After the removals no two vertices of the set are adjacent, since a vertex is removed whenever it has a neighbour in the set and removals create no new adjacency. A vertex is added only when it is undominated, so it has no neighbour in the set, and the loop ends when every vertex is dominated. From the empty seed, $U=V$ and the first vertex added has $|N[v]\cap U|=n$, the largest possible value, which a vertex with $N[v]=V$ attains; the vertex added dominates every vertex and the loop ends.
+\end{proof}
+
+\paragraph{The tree dynamic program.} Let $F$ be a forest, with every tree rooted. For a vertex $v$ with children $c$, let $\mathrm{IN}(v)$, $\mathrm{DOM}(v)$ and $\mathrm{FREE}(v)$ be the smallest number of selected vertices in the subtree of $v$ over the independent sets of the subtree that dominate every vertex of the subtree other than $v$, with, respectively, $v$ selected; $v$ not selected and dominated by a selected child; $v$ not selected and not dominated by a child. Then
+\[
+\mathrm{IN}(v)=1+\sum_c\min(\mathrm{DOM}(c),\mathrm{FREE}(c)),\qquad \mathrm{FREE}(v)=\sum_c\mathrm{DOM}(c),
+\]
+\[
+\mathrm{DOM}(v)=\sum_c\min(\mathrm{IN}(c),\mathrm{DOM}(c))+\delta(v),
+\]
+where $\delta(v)=0$ if $\mathrm{IN}(c)\le\mathrm{DOM}(c)$ for some child $c$ and $\delta(v)=\min_c(\mathrm{IN}(c)-\mathrm{DOM}(c))$ otherwise, and $\mathrm{DOM}(v)=\infty$ for a leaf; a root $r$ takes $\min(\mathrm{IN}(r),\mathrm{DOM}(r))$, and the selected set is recovered from the minimising choices.
+\begin{lemma}[Forests~{\cite[Lemma~4.2]{VegaSiriaisa2026}}]\label{lem:treedp}
+The tree dynamic program returns a minimum independent dominating set of $F$ in $O(|V(F)|+|E(F)|)$ time.
+\end{lemma}
+\begin{proof}
+By induction from the leaves. If $v$ is selected, no child is selected and every child is dominated by $v$, so a child takes the state $\mathrm{DOM}$ or $\mathrm{FREE}$. If $v$ is not selected and not dominated by a child, no child is selected, and a child cannot be $\mathrm{FREE}$, since its parent $v$ is not selected; so every child is $\mathrm{DOM}$. If $v$ is not selected and dominated by a child, every child is $\mathrm{IN}$ or $\mathrm{DOM}$, at least one $\mathrm{IN}$; the cheapest such choice takes each child at its minimum and, when no minimum is $\mathrm{IN}$, moves the child of smallest $\mathrm{IN}(c)-\mathrm{DOM}(c)$ to $\mathrm{IN}$. A leaf cannot be dominated by a child. The root has no parent, so it cannot be $\mathrm{FREE}$. Each vertex is handled with one scan of its children.
+\end{proof}
+The forest part of $c_0$ is solved by this program. The \emph{conditioned} variant~\cite[Section~3.2]{VegaSiriaisa2026} used in Section~\ref{sec:guided} solves the forest $G-X$ with the vertices of $X$ fixed: a vertex with a fixed neighbour in the set is not selectable and is already dominated, and leaving out the only selectable neighbour of an undominated vertex of $X$ costs a penalty larger than $|V(F)|$; its result is completed by Lemma~\ref{lem:complete}, so it is an independent dominating set of $G$.
+
+\paragraph{The feedback vertex set.} The reducing-peeling~\cite[Section~3.3]{VegaSiriaisa2026} works on the residual multigraph $R$, initially $G$, and builds a set $K$, the core, initially empty. While $R$ has vertices: a vertex of degree at most $1$ is removed; a vertex $v$ of degree $2$ with two distinct neighbours $a,b$ is removed and an edge $ab$ is added (bypass); a vertex of degree $2$ whose two edges go to the same vertex $b$ puts $b$ into $K$, and $b$ is removed; if no vertex has degree at most $2$, a vertex of largest degree is put into $K$ and removed.
+\begin{lemma}[Feedback vertex set~{\cite[Theorem~6.4]{VegaSiriaisa2026}}]\label{lem:peel}
+The reducing-peeling returns a feedback vertex set $K$ of $G$ in $O(n+m)$ expected time, and $K=\emptyset$ when $G$ is a forest.
+\end{lemma}
+\begin{proof}
+We show that, at every step, every feedback vertex set $Y$ of $R$ gives a feedback vertex set $Y\cup K$ of $G$; at the end $R$ is empty, $Y=\emptyset$ is a feedback vertex set of $R$, and $K$ is a feedback vertex set of $G$. Initially $R=G$ and $K=\emptyset$. Removing a vertex of degree at most $1$ keeps the property, since such a vertex lies on no cycle of $R$. Putting a vertex $b$ into $K$ and removing it keeps it, since $Y\cup\{b\}$ is then a feedback vertex set of the previous $R$. For a bypass of $v$, a cycle of the previous $R$ avoiding $Y$ that passes through $v$ uses the edges $av$ and $vb$, and replacing them by the new edge $ab$ gives a cycle of the new $R$ avoiding $Y$, a cycle of length $2$ if $ab$ is parallel to an existing edge; so a feedback vertex set of the new $R$ is one of the previous $R$. Every rule removes one vertex with a number of dictionary operations proportional to its degree, and a bypass changes no degree, so with a bucket queue on the degrees the total is $O(n+m)$ expected. If $G$ is a forest, $R$ stays a forest without parallel edges: removing a vertex keeps it so, and in a bypass $a$ and $b$ are not adjacent, otherwise $a,v,b$ would lie on a cycle. A non-empty forest has a vertex of degree at most $1$, so no vertex is put into $K$.
+\end{proof}
+
+\paragraph{The maximal-set bound.} Let $\Delta$ be the maximum degree.
+\begin{lemma}[Maximal-set bound~{\cite[Lemma~6.1, Corollary~6.2]{VegaSiriaisa2026}}]\label{lem:delta}
+Every independent dominating set $M$ of $G$ satisfies $|M|\le\max(1,\Delta)\,i(G)$.
+\end{lemma}
+\begin{proof}
+Let $D$ be a minimum independent dominating set. If $\Delta=0$, every vertex is isolated and $M=D=V$. Otherwise every vertex of $M$ lies in $N[d]$ for some $d\in D$; if $d\in M$, then $M\cap N[d]=\{d\}$, because $M$ is independent, and if $d\notin M$, then $M\cap N[d]\subseteq N(d)$ has at most $\Delta$ vertices. So $|M|\le\Delta|D|$.
+\end{proof}
+
+\section{The choice at an independent set of the modulator}\label{sec:choice}
+Let $X$ be a set of vertices and $I\subseteq X$ an independent set. A vertex is \emph{free} if it lies outside $X$ and has no neighbour in $I$; let $F_I$ be the set of free vertices, so $G[F_I]$ is a forest when $G-X$ is. Let $D_I$ be a minimum independent dominating set of $G[F_I]$. Let $P_I$ be the set of vertices of $X\setminus I$ with no neighbour in $I\cup D_I$, and $M_I$ a maximal independent set of $G[P_I]$. Put $S_I=I\cup D_I\cup M_I$.
+\begin{lemma}[Validity]\label{lem:valid}
+$S_I$ is an independent dominating set of $G$.
+\end{lemma}
+\begin{proof}
+$I$ is independent. $D_I$ consists of free vertices, so it has no neighbour in $I$, and it is independent. $M_I\subseteq P_I$ has no neighbour in $I\cup D_I$ and is independent. Hence $S_I$ is independent. Let $v$ be a vertex. If $v\notin X$ and $v$ has a neighbour in $I$, it is dominated. If $v\notin X$ and has none, $v\in F_I$ and $D_I$ dominates it. If $v\in X$, then $v\in I$, or $v$ has a neighbour in $I\cup D_I$, or $v\in P_I$ and $v\in M_I$ or $v$ has a neighbour in $M_I$ by maximality.
+\end{proof}
+\begin{lemma}[Restriction]\label{lem:restriction}
+Let $C$ be an independent dominating set of $G$ and $I^*=C\cap X$. Then $I^*$ is independent and $C\setminus X$ is an independent dominating set of $G[F_{I^*}]$. Hence $|D_{I^*}|\le|C\setminus X|$ and $|I^*|+|D_{I^*}|\le|C|$.
+\end{lemma}
+\begin{proof}
+$I^*\subseteq C$ is independent. A vertex of $C\setminus X$ has no neighbour in $I^*\subseteq C$, so it is free; $C\setminus X$ is independent. A free vertex $v$ lies in $C$ or has a neighbour $u\in C$; $u\notin I^*$ because $v$ has no neighbour in $I^*$, so $u\notin X$ and $u\in C\setminus X$. Finally $|C|=|C\cap X|+|C\setminus X|$.
+\end{proof}
+\section{The certified candidate $c_0$ and the output of Siriaisa}\label{sec:c0}
+The results of this paper are stated for the output $S=c_{18}$ of Siriaisa; the candidate $c_0$ is the strategy through which they are proved, and $|S|\le|c_0|$ (Section~\ref{sec:siriaisa}).
+Strategy $c_0$ takes a feedback vertex set $X$, supplied by the caller or computed by the reducing-peeling of Lemma~\ref{lem:peel}, solves every forest $G[F_I]$ by the dynamic program of Lemma~\ref{lem:treedp}, and, when $|X|\le8$, returns the smallest $S_I$ over all independent subsets $I$ of $X$. When $|X|>8$ it returns the smaller of $S_\emptyset$ and the set obtained from a greedy independent subset of $G[X]$.
+\begin{theorem}[Almost-tree bound]\label{thm:almosttree}
+Let $|X|\le8$ and let $T$ be the output of $c_0$. Then $T$ is an independent dominating set of $G$. Let $L=\min_I(|I|+|D_I|)$ over the independent subsets $I$ of $X$. Then $L\le i(G)$, $|T|\le i(G)+|X|$ and $|T|\le L+|X|$. If $|X|\le\varepsilon\,i(G)$, then $|T|\le(1+\varepsilon)\,i(G)$.
+\end{theorem}
+\begin{proof}
+Validity is Lemma~\ref{lem:valid}. For any independent dominating set $C$, Lemma~\ref{lem:restriction} gives $L\le|I^*|+|D_{I^*}|\le|C|$; take $C$ minimum for $L\le i(G)$. Since $P_{I^*}\subseteq X\setminus I^*$, $|S_{I^*}|\le|I^*|+|D_{I^*}|+|X\setminus I^*|\le|C|+|X|$, and $|T|\le|S_{I^*}|$. For $I_0$ attaining $L$, $|T|\le|S_{I_0}|\le L+|M_{I_0}|\le L+|X|$. The last claim follows from $|T|\le i(G)+|X|$.
+\end{proof}
+Any set no larger than $T$, in particular the output of an ensemble that retains $T$ among its candidates, satisfies the same bounds.
+\begin{theorem}[The output of Siriaisa on almost-tree graphs]\label{cor:ensemble}
+Let $S$ be the output of Siriaisa 0.1.0 on a graph $G$ of maximum degree $\Delta$ with a feedback vertex set $X$, supplied or computed by the reducing-peeling, with $|X|\le8$. Then $S$ is an independent dominating set of $G$ and
+\[
+|S|\le\min\bigl(\max(1,\Delta)\,i(G),\ i(G)+|X|\bigr).
+\]
+Moreover $\min_I(|I|+|D_I|)\le i(G)\le|S|\le\min_I(|I|+|D_I|)+|X|$, and $|X|\le\varepsilon\,i(G)$ gives $|S|\le(1+\varepsilon)\,i(G)$. In particular $S$ is a minimum independent dominating set when $G$ is a forest.
+\end{theorem}
+\begin{proof}
+The output is an independent dominating set (Section~\ref{sec:siriaisa}), so $|S|\le\max(1,\Delta)\,i(G)$ by Lemma~\ref{lem:delta}, and it is no larger than the candidate $c_0$, which has at most $i(G)+|X|$ and at most $\min_I(|I|+|D_I|)+|X|$ vertices by Theorem~\ref{thm:almosttree}. On a forest the reducing-peeling returns $X=\emptyset$ (Lemma~\ref{lem:peel}), and $|S|\le i(G)$.
+\end{proof}
+\section{Running time}\label{sec:time}
+\begin{theorem}[Running time of $c_0$]\label{thm:time}
+$c_0$ runs in $O(2^{k}(n+m))$ time with $k=8$, that is in $O(n+m)$ expected time, for every size of $X$.
+\end{theorem}
+\begin{proof}
+The feedback vertex set is computed in $O(n+m)$ expected time (Lemma~\ref{lem:peel}). Each $S_I$ takes one pass over the vertices, the tree dynamic program on $G[F_I]$ (Lemma~\ref{lem:treedp}), a counting sort of $P_I$ by degree and a greedy scan, all in $O(n+m)$. There are at most $2^8$ independent subsets when $|X|\le8$, and two sets otherwise.
+\end{proof}
+\section{Hardness of approximation}\label{sec:hard}
+\begin{proposition}\label{prop:hard}
+Let $0<\delta\le1$ and $\varepsilon>0$. Unless $\mathrm{P}=\mathrm{NP}$, no polynomial-time algorithm approximates the minimum independent dominating set within $n^{\delta(1-\varepsilon)}$ on $n$-vertex graphs that have a feedback vertex set of at most $n^{\delta}$ vertices; in particular the problem is NP-hard on these graphs.
+\end{proposition}
+\begin{proof}
+Let $G$ have $m$ vertices and add a disjoint star with $t$ leaves, where $t$ is chosen so that the graph $G'$ has $n'$ vertices with $m^{1/\delta}\le n'\le2m^{1/\delta}$. Then $V(G)$ is a feedback vertex set of $G'$ with $m\le n'^{\delta}$ vertices, and $i(G')=i(G)+1$. If $S'$ is an independent dominating set of $G'$ with $|S'|\le\rho\,i(G')$ and $\rho=n'^{\delta(1-\varepsilon)}\le2m^{1-\varepsilon}$, then $S'\cap V(G)$ is an independent dominating set of $G$ with at most $|S'|-1\le\rho(i(G)+1)-1\le2\rho\,i(G)\le4m^{1-\varepsilon}i(G)$ vertices, which is below $m^{1-\varepsilon/2}i(G)$ for large $m$ and contradicts the bound of Halld{\'o}rsson~\cite{halldorsson1993approximating} unless $\mathrm{P}=\mathrm{NP}$; that bound also follows from Theorem~\ref{thm:formulahard}(1), whose graphs are graphs with $n$ vertices. With $\rho=1$ the same construction gives NP-hardness.
+\end{proof}
+\section{Formula graphs}\label{sec:formula}
+A literal is a variable $x$ or its negation $\neg x$, and a formula $\varphi$ in conjunctive normal form is a list of clauses $C_1,\dots,C_q$, each a set of literals over the variables $x_1,\dots,x_N$. For $t\ge1$, the graph $G_{\varphi,t}$ of Siriaisa~\cite[Definition~8.1]{VegaSiriaisa2026} has a literal vertex $[\ell]$ for each of the $2N$ literals and $t$ clause vertices $c_i^1,\dots,c_i^t$ for each clause $C_i$; its edges are $\{[x_j],[\neg x_j]\}$ and $\{c_i^r,[\ell]\}$ for $\ell\in C_i$. It has $n=2N+tq$ vertices. Let $X_\varphi$ be the set of literal vertices, and for an assignment $\tau$ let $D_\tau$ be the set of the vertices of the literals that $\tau$ makes true.
+\begin{lemma}[Formula graphs are almost-trees]\label{lem:formulaforest}
+$X_\varphi$ is a feedback vertex set of $G_{\varphi,t}$ with $2N$ vertices, and $G_{\varphi,t}-X_\varphi$ has no edge.
+\end{lemma}
+\begin{proof}
+Every edge has an end that is a literal vertex.
+\end{proof}
+\begin{theorem}[Decoding]\label{thm:decode}
+Let $t\ge1$. If $\tau$ satisfies $\varphi$, then $D_\tau$ is an independent dominating set of $G_{\varphi,t}$ with $N$ vertices. An independent dominating set that contains a clause vertex $c_i^r$ contains $c_i^1,\dots,c_i^t$, and so has at least $t$ vertices. An independent dominating set $D$ with fewer than $t$ vertices contains no clause vertex, and the assignment that makes $x_j$ true exactly when $[x_j]\in D$ satisfies $\varphi$. If $\varphi$ is unsatisfiable, then $i(G_{\varphi,t})\ge t$.
+\end{theorem}
+\begin{proof}
+$D_\tau$ holds one literal vertex per variable, and the only edges between literal vertices join $[x_j]$ and $[\neg x_j]$, so it is independent; $[\ell]\notin D_\tau$ is adjacent to $[\neg\ell]\in D_\tau$, and $c_i^r$ is adjacent to the vertex of a literal of $C_i$ made true by $\tau$. If $c_i^r\in D$, no literal vertex of $C_i$ is in $D$, and $c_i^s$ has exactly these neighbours and no clause neighbour, so $c_i^s\in D$. If $|D|<t$, $D$ has no clause vertex; the vertex $c_i^1$ is then dominated by some $[\ell]\in D$ with $\ell\in C_i$. If $\ell=x_j$, the assignment makes $x_j$ true; if $\ell=\neg x_j$, then $[x_j]\notin D$ because it is adjacent to $[\neg x_j]\in D$, and the assignment makes $x_j$ false. In both cases $C_i$ is satisfied. The last claim follows.
+\end{proof}
+\begin{theorem}[Unsatisfiable formulas~{\cite[Theorem~8.2]{VegaSiriaisa2026}}]\label{thm:unsatbound}
+Let every clause of $\varphi$ hold at most one literal of each variable, let $W$ be the largest number of literals in a clause, and let $t\ge\max(W,1)$. If $\varphi$ is unsatisfiable, every independent dominating set of $G_{\varphi,t}$ has at least $t+N$ vertices; in particular an independent dominating set with $t+N$ vertices is a minimum one.
+\end{theorem}
+\begin{proof}
+Let $D$ be an independent dominating set. By Theorem~\ref{thm:decode}, $D$ contains a clause vertex. Let $H$ be the set of the clauses with a copy in $D$, $k=|H|\ge1$; by Theorem~\ref{thm:decode}, $D$ contains all $kt$ copies of these clauses, and, by independence, no literal vertex of a literal of a clause of $H$. Let $\lambda$ be the number of variables $x_j$ with $[x_j]\notin D$ and $[\neg x_j]\notin D$; $D$ holds at least $N-\lambda$ literal vertices, so $|D|\ge kt+N-\lambda$. For such a variable, $[x_j]$ is dominated by a copy of a clause of $H$ that contains $x_j$, and $[\neg x_j]$ by a copy of a clause of $H$ that contains $\neg x_j$; these clauses differ, since a clause holds at most one literal of each variable. So every such variable takes one literal occurrence in each of two different clauses of $H$, different variables take different occurrences, and $2\lambda\le kW$, with $\lambda=0$ when $k=1$. If $k=1$, $|D|\ge t+N$. If $k\ge2$, $|D|\ge kt+N-kW/2=t+N+(k-1)t-kW/2\ge t+N+(k/2-1)W\ge t+N$, by $t\ge W$.
+\end{proof}
+\begin{theorem}[$c_0$ on formula graphs]\label{thm:c0formula}
+Let $N<t$, and let $T$ be the candidate $c_0$ and $S$ the output of Siriaisa on $G_{\varphi,t}$ with the modulator $X_\varphi$ and all its independent subsets. Then $|S|\le N$ if and only if $|T|\le N$ if and only if $\varphi$ is satisfiable.
+\end{theorem}
+\begin{proof}
+If $\tau$ satisfies $\varphi$, take $I=D_\tau$. No clause vertex is free, since each is adjacent to a vertex of $D_\tau$, so $D_I=\emptyset$; every literal vertex outside $D_\tau$ is adjacent to $D_\tau$, so $P_I=\emptyset$ and $M_I=\emptyset$. Hence $S_I=D_\tau$ and $|S|\le|T|\le N$. If $\varphi$ is unsatisfiable, $|T|\ge|S|\ge i(G_{\varphi,t})\ge t>N$ by Theorem~\ref{thm:decode}.
+\end{proof}
+The number of independent subsets of $X_\varphi$ is $3^N$, one for each partial assignment, so on $G_{\varphi,t}$ the enumeration of $c_0$ is the enumeration of the partial assignments of $\varphi$.
+\begin{theorem}[Satisfiability through Siriaisa]\label{thm:satruntime}
+Let $\varphi$ have $N\ge1$ variables, $q$ non-empty clauses and $\Lambda$ literal occurrences, and let $G=G_{\varphi,N+1}$, with $n=2N+(N+1)q$ vertices and $m=N+(N+1)\Lambda$ edges. Then:
+\begin{enumerate}
+\item Siriaisa with the modulator $X_\varphi$ and $c_0$ enumerating all its independent subsets decides whether $\varphi$ is satisfiable, by $|S|\le N$ for its output $S$, and $S$ is a satisfying assignment when it is; $c_0$ takes $O(3^N(n+m))=O(3^N N\Lambda)$ time;
+\item the linear-time configuration of Siriaisa, in which $c_0$ uses the guided choices, runs in $O(n+m)=O(N\Lambda)$ expected time; if its output $S$ has $|S|\le N$, then $\varphi$ is satisfiable and $S$ gives a satisfying assignment, and $|S|\le N$ holds whenever a guided choice is $D_\tau$ for a satisfying assignment $\tau$.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+(1) The independent subsets of $X_\varphi$ choose, for every variable, no literal vertex, $[x_j]$ or $[\neg x_j]$, so there are $3^N$ of them, each handled in $O(n+m)$ time (proof of Theorem~\ref{thm:time}). Since $N<N+1=t$, Theorem~\ref{thm:c0formula} gives the decision by $|S|\le N$, and a set of at most $N<t$ vertices is a satisfying assignment by Theorem~\ref{thm:decode}. Finally $n+m=O(N(q+\Lambda))=O(N\Lambda)$, since $q\le\Lambda$. (2) The strategies other than $c_0$ run in $O(n+m)$ expected time~\cite[Theorem~5.2]{VegaSiriaisa2026}, and $c_0$ adds a constant number of linear passes (Lemma~\ref{lem:peel} and Theorem~\ref{thm:guided}). If $|S|\le N<t$, Theorem~\ref{thm:decode} gives the assignment. If a guided choice is $I=D_\tau$ with $\tau$ satisfying, then $S_I=D_\tau$ (proof of Theorem~\ref{thm:c0formula}), and $|S|\le|c_0|\le N$.
+\end{proof}
+In (1), the $2^N$ subsets with one literal vertex for every variable already suffice, since the proof of Theorem~\ref{thm:c0formula} uses only $I=D_\tau$.
+
+\begin{theorem}[Hardness with a given modulator]\label{thm:formulahard}
+Let $0<\varepsilon<1$ and let $c\ge0$ be an integer. Unless $\mathrm{P}=\mathrm{NP}$:
+\begin{enumerate}
+\item no polynomial-time algorithm returns, on every graph $G$ with $n$ vertices given with a feedback vertex set $X$ of at most $2n^{\varepsilon}$ vertices, an independent dominating set with at most $n^{1-\varepsilon}\,i(G)$ vertices;
+\item no polynomial-time algorithm returns, on every graph $G$ given with a feedback vertex set $X$, an independent dominating set with at most $i(G)+c|X|$ vertices.
+\end{enumerate}
+\end{theorem}
+\begin{proof}
+Let $\varphi$ have $N\ge1$ variables and $q\ge1$ clauses. (1) Let $t=\lfloor(N(2N+q)^{1-\varepsilon})^{1/\varepsilon}\rfloor+1$, so that $t^{\varepsilon}>N(2N+q)^{1-\varepsilon}$ and $t>N$. The graph $G=G_{\varphi,t}$ has $n=2N+tq\le t(2N+q)$ vertices, polynomially many for fixed $\varepsilon$, and $X_\varphi$ has $2N<2t^{\varepsilon}\le2n^{\varepsilon}$ vertices. If $\varphi$ is satisfiable, $i(G)\le N$ and the returned set $S$ has $|S|\le n^{1-\varepsilon}N\le t^{1-\varepsilon}(2N+q)^{1-\varepsilon}N<t$. If not, $|S|\ge t$ by Theorem~\ref{thm:decode}. So $|S|<t$ decides satisfiability. (2) Let $t=(1+2c)N+1$. If $\varphi$ is satisfiable, $|S|\le N+2cN<t$; if not, $|S|\ge t$.
+\end{proof}
+Theorem~\ref{thm:formulahard}(2) applies to $c=1$, the bound that $c_0$ attains in $O(2^{|X|}(n+m))$ time (Theorem~\ref{thm:almosttree}); for $|X|\le8$ this time is linear (Theorem~\ref{thm:time}).
+
+\section{Graphs with a feedback vertex set of $\lfloor\sqrt n\rfloor$ vertices}\label{sec:sqrt}
+Let $\mathcal{T}_{\sqrt{}}$ be the class of the graphs $G$ with $n$ vertices that have a feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices. Deciding the satisfiability of formulas in conjunctive normal form is NP-complete~\cite{Cook1971}, also for formulas with at least two clauses, since a formula with one clause can be given a second copy of it.
+\begin{theorem}[Hardness at $\sqrt n$]\label{thm:sqrthard}
+Let $c\ge1$ be an integer. Unless $\mathrm{P}=\mathrm{NP}$, no polynomial-time algorithm returns, on every graph $G\in\mathcal{T}_{\sqrt{}}$ given with a feedback vertex set $X$ of at most $\lfloor\sqrt n\rfloor$ vertices, an independent dominating set with at most $c\sqrt n\,i(G)$ vertices. In particular the minimum independent dominating set problem is NP-hard on $\mathcal{T}_{\sqrt{}}$.
+\end{theorem}
+\begin{proof}
+Let $\varphi$ have $N\ge1$ variables and $q\ge2$ clauses, let $t=c^2N^2q+2N$ and $G=G_{\varphi,t}$, with $n=2N+qt$ vertices, polynomially many. Then
+\[
+t^2=c^2N^2n+2c^2N^3(q-1)+4N^2>c^2N^2n ,
+\]
+so $c\sqrt n\,N<t$. Moreover $n\ge qt\ge c^2N^2q^2\ge4N^2$, so the feedback vertex set $X_\varphi$ of Lemma~\ref{lem:formulaforest} has $2N\le\lfloor\sqrt n\rfloor$ vertices and $G\in\mathcal{T}_{\sqrt{}}$. If $\varphi$ is satisfiable, $i(G)\le N$ and the returned set has at most $c\sqrt n\,N<t$ vertices; if not, it has at least $t$ vertices by Theorem~\ref{thm:decode}. So the algorithm decides satisfiability. An exact algorithm returns at most $c\sqrt n\,i(G)$ vertices.
+\end{proof}
+\begin{theorem}[Siriaisa at $\lfloor\sqrt n\rfloor$]\label{thm:sqrtsiriaisa}
+Let $G$ have $n\ge4$ vertices and a feedback vertex set $X$ with $|X|\le\lfloor\sqrt n\rfloor$, supplied to Siriaisa 0.1.0 with \texttt{max\_modulator} at least $|X|$. Then the output $S$ is an independent dominating set with
+\[
+|S|\le\lfloor\sqrt n\rfloor\,i(G),
+\]
+and $|S|=i(G)$ when $i(G)=1$. The strategy $c_0$ takes $O(2^{|X|}(n+m))\subseteq O(2^{\lfloor\sqrt n\rfloor}(n+m))$ time.
+\end{theorem}
+\begin{proof}
+If $i(G)=1$, a vertex $v$ has $N[v]=V$. By Lemma~\ref{lem:complete}, $|c_3|=1$, and the output is no larger than $c_3$. If $i(G)\ge2$, $c_0$ enumerates every independent subset of $X$ and Theorem~\ref{thm:almosttree} gives $|S|\le|c_0|\le i(G)+|X|\le i(G)+s$ with $s=\lfloor\sqrt n\rfloor\ge2$; since $(s-1)(i(G)-1)\ge1$, $i(G)+s\le s\,i(G)$. The time follows as in the proof of Theorem~\ref{thm:time}, with at most $2^{|X|}$ independent subsets of $X$.
+\end{proof}
+\begin{corollary}[No polynomial-time counterpart]\label{cor:sqrtpnp}
+If, for some integer $c\ge1$, a polynomial-time algorithm, in particular a linear-time configuration of Siriaisa, returns on every graph $G\in\mathcal{T}_{\sqrt{}}$ given with a feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices an independent dominating set with at most $c\sqrt n\,i(G)$ vertices, then $\mathrm{P}=\mathrm{NP}$. The guarantee $\lfloor\sqrt n\rfloor\le\sqrt n$ of Theorem~\ref{thm:sqrtsiriaisa} is attained in time $2^{O(\sqrt n)}$.
+\end{corollary}
+\begin{proof}
+This is Theorem~\ref{thm:sqrthard} and Theorem~\ref{thm:sqrtsiriaisa}.
+\end{proof}
+
+\begin{theorem}[Dichotomy]\label{thm:dichotomy}
+Let $N<t$. Every independent dominating set $D$ of $G_{\varphi,t}$ satisfies exactly one of the following: $|D|=N$, and then $D=D_\tau$ for the assignment $\tau$ that makes $x_j$ true exactly when $[x_j]\in D$, $\tau$ satisfies $\varphi$, and $D$ is a minimum independent dominating set; or $|D|\ge t$. If $\varphi$ has a unique satisfying assignment $\tau$, then $D_\tau$ is the only minimum independent dominating set. If $t=c^2N^2q+2N$ and $\varphi$ is satisfiable, then the second case means $|D|>c\sqrt n\,i(G_{\varphi,t})$.
+\end{theorem}
+\begin{proof}
+If $D$ contains a clause vertex, $|D|\ge t$ by Theorem~\ref{thm:decode}. Otherwise $D$ holds at most one of the adjacent vertices $[x_j]$ and $[\neg x_j]$, and at least one of them by the proof of Theorem~\ref{thm:certformula}; so $|D|=N$ and $D=D_\tau$ for the assignment $\tau$ of the statement, which satisfies $\varphi$ by Theorem~\ref{thm:decode}, and $D$ is minimum because every independent dominating set has at least $N$ vertices (Theorem~\ref{thm:certformula}). The cases exclude each other since $N<t$. If $\tau$ is the only satisfying assignment, every independent dominating set with $N$ vertices is $D_\tau$. For $t=c^2N^2q+2N$, $c\sqrt n\,N<t$ (proof of Theorem~\ref{thm:sqrthard}) and $i(G_{\varphi,t})=N$ when $\varphi$ is satisfiable.
+\end{proof}
+\begin{corollary}[Siriaisa on the hard instances]\label{cor:hardinstances}
+Let $t=c^2N^2q+2N$ and let $S$ be the output of Siriaisa on $G_{\varphi,t}$ with the modulator $X_\varphi$.
+\begin{enumerate}
+\item With $c_0$ enumerating the $3^N$ independent subsets of $X_\varphi$: if $\varphi$ is satisfiable, $S=D_\tau$ for a satisfying assignment $\tau$, the planted one when it is unique; if not, $|S|\ge t$ and $L\le i(G_{\varphi,t})\le|S|\le L+2N$.
+\item In the linear-time configuration: if $\varphi$ is unsatisfiable, $|S|\ge t$; if $\varphi$ is satisfiable, either $S$ is a minimum independent dominating set and a satisfying assignment, or $|S|>c\sqrt n\,i(G_{\varphi,t})$, and the first case holds whenever a guided choice is $D_\tau$ for a satisfying assignment $\tau$.
+\item A polynomial-time algorithm whose output is in the first case of (2) for every satisfiable $\varphi$ decides satisfiability, by $|S|\le N$; so, unless $\mathrm{P}=\mathrm{NP}$, no such algorithm exists.
+\end{enumerate}
+\end{corollary}
+\begin{proof}
+(1) Theorems~\ref{thm:certformula}, \ref{thm:cert} and~\ref{thm:dichotomy}. (2) Theorems~\ref{thm:decode}, \ref{thm:dichotomy} and~\ref{thm:satruntime}(2). (3) On an unsatisfiable formula every output has at least $t>N$ vertices (Theorem~\ref{thm:decode}), and $G_{\varphi,t}$ has polynomial size for fixed $c$.
+\end{proof}
+\subsection{Guided choices in linear time}\label{sec:guided}
+In the linear-time configuration, Siriaisa 0.1.0 takes the part of the solution inside $X$ from its other strategies: for the candidates $c_1,\dots,c_{13}$ it forms the sets $I=c_j\cap X$, the set of the vertices of $X$ chosen by most of them, made independent greedily with the most chosen vertices first, $I=\emptyset$ and a greedy independent subset of $X$. For each such $I$ it forms $S_I$ and the re-solve of the forest $G-X$ by the conditioned forest dynamic program with $X$ fixed from $I$ (Section~\ref{sec:siriaisa}), completed; the candidate $c_0$ is replaced by the smallest of these sets when it is smaller.
+\begin{theorem}[Guided $c_0$]\label{thm:guided}
+Let $\mathcal{I}$ be the family of the guided choices $I$ and $T$ the smallest $S_I$ with $I\in\mathcal{I}$. Then $T$ is an independent dominating set, computed in $O(n+m)$ time, and $|T|\le|C|+|X|$ for every independent dominating set $C$ with $C\cap X\in\mathcal{I}$. If $G$ has $n\ge4$ vertices, $|X|\le\lfloor\sqrt n\rfloor$, and $D^*\cap X\in\mathcal{I}$ for a minimum independent dominating set $D^*$, then the output $S$ of Siriaisa satisfies $|S|\le\lfloor\sqrt n\rfloor\,i(G)$. In every case the output satisfies $|S|\le|T|$, so $|S|\le|C|+|X|$ for every independent dominating set $C$ with $C\cap X\in\mathcal{I}$.
+\end{theorem}
+\begin{proof}
+Each $S_I$ is an independent dominating set (Lemma~\ref{lem:valid}), and so is each completed re-solve (Section~\ref{sec:siriaisa}); each $c_j\cap X$ is independent because $c_j$ is. The family $\mathcal{I}$ has at most $16$ members, and each set takes $O(n+m)$ time (proof of Theorem~\ref{thm:time}). For $C$ with $C\cap X\in\mathcal{I}$, Lemma~\ref{lem:restriction} gives $|C\cap X|+|D_{C\cap X}|\le|C|$, and $M_{C\cap X}\subseteq X\setminus(C\cap X)$, so $|T|\le|S_{C\cap X}|\le|C|+|X|$. With $C=D^*$, the proof of Theorem~\ref{thm:sqrtsiriaisa} applies with $T$ in the place of $c_0$.
+\end{proof}
+By Corollary~\ref{cor:sqrtpnp}, unless $\mathrm{P}=\mathrm{NP}$ no polynomial-time rule for choosing the family $\mathcal{I}$ contains the part $D^*\cap X$ of a minimum independent dominating set on every graph given with a feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices.
+
+\begin{theorem}[Unique and unsatisfiable formulas]\label{thm:adversarial}
+Let $N<t$, and let $S_{\mathrm{full}}$ and $S_{\mathrm{lin}}$ be the outputs of Siriaisa on $G_{\varphi,t}$ with the modulator $X_\varphi$, with $c_0$ enumerating every independent subset of $X_\varphi$ and in the linear-time configuration.
+\begin{enumerate}
+\item If $\tau$ is the unique satisfying assignment of $\varphi$, then $S_{\mathrm{full}}=D_\tau$; and $S_{\mathrm{lin}}=D_\tau$ whenever $D_\tau$ is a guided choice.
+\item If $\varphi$ is satisfiable, then $|S_{\mathrm{lin}}|=N$ or $|S_{\mathrm{lin}}|\ge t$, and if $|S_{\mathrm{lin}}|\ge t$, no guided choice is $D_\tau$ for a satisfying assignment $\tau$; with $t=c^2N^2q+2N$, $|S_{\mathrm{lin}}|\ge t$ means $|S_{\mathrm{lin}}|>c\sqrt n\,i(G_{\varphi,t})$.
+\item If $\varphi$ is unsatisfiable, then $|S_{\mathrm{full}}|\ge t$, $|S_{\mathrm{lin}}|\ge t$, and $L\le i(G_{\varphi,t})\le|S_{\mathrm{full}}|\le L+2N$.
+\end{enumerate}
+Consequently, on a family of formula graphs with $t=c^2N^2q+2N$, the number of satisfiable formulas on which $|S_{\mathrm{lin}}|\ne N$ equals the number on which the ratio of $S_{\mathrm{lin}}$ exceeds $c\sqrt n$, and it is at most the number on which no guided choice is $D_\tau$ for a satisfying assignment $\tau$.
+\end{theorem}
+\begin{proof}
+(1) $|S_{\mathrm{full}}|=N$ by Theorem~\ref{thm:certformula}, and $|S_{\mathrm{lin}}|\le N$ when $D_\tau$ is a guided choice by Theorem~\ref{thm:satruntime}(2), so $|S_{\mathrm{lin}}|=N$ by Theorem~\ref{thm:certformula}; Theorem~\ref{thm:dichotomy} gives $S=D_\tau$ in both cases. (2) Theorem~\ref{thm:dichotomy}, and the second part of (1) for every satisfying assignment, read in the contrapositive. (3) Theorems~\ref{thm:decode} and~\ref{thm:cert}. The consequence follows from (2) for each formula.
+\end{proof}
+
+\section{Subexponential satisfiability}\label{sec:subexp}
+OpenAI reported a deterministic algorithm that, for every fixed $k$, counts the satisfying assignments of a $k$-CNF formula with $N$ variables and $m$ clauses in time $(N+m)^{O(1)}\,2^{N/(\log N)^{1/2+o(1)}}$, which refutes the exponential time hypothesis of Impagliazzo and Paturi~\cite{ImpagliazzoPaturi2001,OpenAIETH2026}; Anthropic reported a deterministic $2^{o(N)}$-time algorithm for 3-SAT~\cite{ClaudeETH2026}. Both are accompanied by Lean formalizations and had not been peer reviewed at the time of writing.
+\begin{proposition}[Formula graphs in subexponential time]\label{prop:subexp}
+Let $k$ be fixed, and assume that satisfiability of $k$-CNF formulas with $N$ variables and $m$ clauses is decidable in time $(N+m)^{O(1)}\,2^{o(N)}$, as reported in~\cite{OpenAIETH2026}. Then, on the graphs $G_{\varphi,t}$ of $k$-CNF formulas with $N<t$, given with $\varphi$, it can be decided in time $n^{O(1)}\,2^{o(|X_\varphi|)}$ whether $i(G_{\varphi,t})\le N$, and if so a minimum independent dominating set can be computed in the same time.
+\end{proposition}
+\begin{proof}
+By Theorem~\ref{thm:decode} and $t>N$, $i(G_{\varphi,t})\le N$ exactly when $\varphi$ is satisfiable, and $|X_\varphi|=2N$. A satisfying assignment $\tau$ is found by fixing the variables one at a time and testing the restricted formula, which is again a $k$-CNF formula with at most $N$ variables and $m$ clauses, with $N+1$ calls. Then $|D_\tau|=N$. Every independent dominating set has at least $N$ vertices: one with a clause vertex has at least $t>N$, and one without contains a vertex of $\{[x_j],[\neg x_j]\}$ for every $j$, because $[x_j]$ is dominated only by $[\neg x_j]$ or by clause vertices. So $D_\tau$ is minimum.
+\end{proof}
+Under the same assumption, no lower bound of the form $2^{\Omega(|X|)}$ on the running time of an algorithm with the guarantee $i(G)+c|X|$ follows from the exponential time hypothesis.
+\section{Certificates computed by Siriaisa}\label{sec:cert}
+Let $S$ be the output of Siriaisa with $c_0$ enumerating every independent subset of $X$, and let $L=\min_I(|I|+|D_I|)$ be the value that $c_0$ computes, the minimum over the independent subsets $I$ of $X$.
+\begin{theorem}[Certificate]\label{thm:cert}
+For every graph $G$ and every feedback vertex set $X$,
+\[
+L\le i(G)\le|S|\le|c_0|\le L+|X|.
+\]
+Hence, if $L>0$, $|S|\le\bigl(1+|X|/L\bigr)\,i(G)$, a ratio computed from the output without knowing $i(G)$; and if $|S|=L$, then $S$ is a minimum independent dominating set.
+\end{theorem}
+\begin{proof}
+$L\le i(G)$ is Theorem~\ref{thm:almosttree}, and $i(G)\le|S|$ because $S$ is an independent dominating set. $|S|\le|c_0|$ holds by Section~\ref{sec:siriaisa}. For $I_0$ attaining $L$, $|c_0|\le|S_{I_0}|\le L+|M_{I_0}|\le L+|X|$, since $M_{I_0}\subseteq X$. Then $|S|\le L+|X|=(1+|X|/L)L\le(1+|X|/L)\,i(G)$.
+\end{proof}
+\begin{corollary}[Forests]\label{cor:certforest}
+If $X=\emptyset$, then $L=|S|=i(G)$.
+\end{corollary}
+\begin{proof}
+Theorem~\ref{thm:cert} with $|X|=0$.
+\end{proof}
+\begin{theorem}[Certificate on formula graphs]\label{thm:certformula}
+Let $N<t$. Every independent dominating set of $G_{\varphi,t}$ has at least $N$ vertices. For the output $S$ of Siriaisa with the modulator $X_\varphi$: if $\varphi$ is satisfiable, $|S|=N=i(G_{\varphi,t})$ and $S$ is a satisfying assignment; if $\varphi$ is unsatisfiable, $t\le i(G_{\varphi,t})\le|S|\le L+2N$.
+\end{theorem}
+\begin{proof}
+An independent dominating set $D$ with a clause vertex has at least $t>N$ vertices (Theorem~\ref{thm:decode}). Otherwise, for every $j$ the vertex $[x_j]$ is in $D$ or is dominated by a vertex of $D$, and its only neighbours outside the clause vertices are $[\neg x_j]$; so $D$ contains $[x_j]$ or $[\neg x_j]$ for every $j$, and these vertices are distinct, so $|D|\ge N$. If $\varphi$ is satisfiable, $|S|\le N$ by Theorem~\ref{thm:c0formula}, so $|S|=N=i(G_{\varphi,t})$, and $S$ is a satisfying assignment by Theorem~\ref{thm:decode}. If not, $i(G_{\varphi,t})\ge t$ by Theorem~\ref{thm:decode}, and $|S|\le L+2N$ by Theorem~\ref{thm:cert}.
+\end{proof}
+\begin{proposition}[The checks of the scripts]\label{prop:checks}
+For every graph $G$ with $n$ vertices and every feedback vertex set $X$ given to Siriaisa:
+\begin{enumerate}
+\item every returned set is an independent dominating set, and $|c_{18}|\le|c_0|$;
+\item with $c_0$ enumerating every independent subset of $X$: $L\le i(G)$ and $|c_0|\le L+|X|$, and $|c_{18}|\le\lfloor\sqrt n\rfloor\,i(G)$ when $|X|\le\lfloor\sqrt n\rfloor$ and $n\ge4$;
+\item on a formula graph $G_{\varphi,t}$ with $N<t$, $X=X_\varphi$ and the enumeration: $|c_0|\le N$ if and only if $\varphi$ is satisfiable, and $|c_{18}|<t$ if and only if $\varphi$ is satisfiable;
+\item in the linear-time configuration: $|c_{18}|\ge t$ on $G_{\varphi,t}$ when $\varphi$ is unsatisfiable, and $|c_{18}|\le N<t$ when a guided choice is $D_\tau$ for a satisfying assignment $\tau$; and, when $D^*\cap X$ is a guided choice for a minimum independent dominating set $D^*$, $|c_0|\le i(G)+|X|$, and $|c_{18}|\le\lfloor\sqrt n\rfloor\,i(G)$ when $|X|\le\lfloor\sqrt n\rfloor$ and $n\ge4$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+(1) The implementation verifies every returned set, and $c_{18}$ is no larger than any candidate (Section~\ref{sec:siriaisa}). (2) Theorems~\ref{thm:cert} and~\ref{thm:sqrtsiriaisa}. (3) Theorem~\ref{thm:c0formula}, and Theorem~\ref{thm:certformula} with Theorem~\ref{thm:decode}: $|c_{18}|=N<t$ when $\varphi$ is satisfiable, and $|c_{18}|\ge i(G_{\varphi,t})\ge t$ when it is not. (4) Theorem~\ref{thm:decode}, Theorem~\ref{thm:satruntime}(2) and Theorem~\ref{thm:guided}.
+\end{proof}
+These are the checks recorded by \texttt{car/car\_almost\_tree.py} and \texttt{car/car\_sqrt\_ratio.py}, except for one direction of the check that the linear-time output has fewer than $t$ vertices exactly when the formula is satisfiable: by (4) it holds on unsatisfiable formulas, and on satisfiable formulas when a guided choice is a satisfying assignment.
+
+\begin{proposition}[The checks of the adversarial script]\label{prop:advchecks}
+The script \texttt{car/car\_sqrt\_adversarial.py} builds $G_{\varphi,t}$ with $t=N^2q+2N$ for formulas $\varphi$ of width $3$ with $N$ variables that have a unique satisfying assignment $\tau$ or none, and records the outputs $S_{\mathrm{full}}$ and $S_{\mathrm{lin}}$. Every check it records holds: the outputs are independent dominating sets; $|S|=N$ or $|S|\ge t$ for both outputs; $|S_{\mathrm{full}}|\le N$ exactly when $\varphi$ is satisfiable; $S_{\mathrm{full}}=D_\tau$; $L\le|S_{\mathrm{full}}|\le L+2N$, and $L\le N$ when $\varphi$ is satisfiable; $|S_{\mathrm{lin}}|\ge t$ when $\varphi$ is unsatisfiable; and $|S_{\mathrm{lin}}|=N$ when $D_\tau$ is a guided choice. Every instance has $2N\le\lfloor\sqrt n\rfloor$.
+\end{proposition}
+\begin{proof}
+Theorems~\ref{thm:dichotomy}, \ref{thm:adversarial}, \ref{thm:cert} and~\ref{thm:certformula}, with Section~\ref{sec:siriaisa} for the verification of the outputs; $2N\le\lfloor\sqrt n\rfloor$ is the proof of Theorem~\ref{thm:sqrthard} with $c=1$, since a formula of width $3$ with a unique satisfying assignment or none has $q\ge2$ clauses for $N\ge3$.
+\end{proof}
+The script also records, on the satisfiable formulas, whether $|S_{\mathrm{lin}}|=N$ or $|S_{\mathrm{lin}}|\ge t$; by Theorem~\ref{thm:adversarial} these are the only two outcomes, and the second occurs only on formulas without a guided choice $D_\tau$.
+
+\section{Computed data}\label{sec:data}
+The scripts \texttt{car/car\_almost\_tree.py}, \texttt{car/car\_sqrt\_ratio.py} and \texttt{car/car\_sqrt\_adversarial.py} of the repository of Siriaisa~\cite{VegaSiriaisaPackage2026} are run with their default options. They build graphs with a planted feedback vertex set $X$, shuffle the vertex labels, give $X$ to Siriaisa 0.1.0, and compare the output $S=c_{18}$ with $i(G)$, computed by an integer program (\texttt{scipy.optimize.milp} with HiGHS); every returned set is verified to be an independent dominating set.
+
+\paragraph{\texttt{car\_almost\_tree.py}.} The 261 graphs have about $200$, $1000$ or $5000$ vertices (between $193$ and $4999$ for the formula graphs), three for each configuration, in four families: a random tree plus $k$ vertices, each joined to six tree vertices and to each other with probability $\frac12$; a random tree plus random edges, $X$ holding one endpoint of each, $|X|=k$; a random tree plus $k$ vertices, each joined to a quarter of the tree vertices; and formula graphs $G_{\varphi,t}$ of random formulas with $k$ variables and about $4.26k$ clauses of width $\min(3,k)$, $t>k$, with $X=X_\varphi$ of $2k$ vertices. Here $k\in\{0,1,2,4,6,8,12,16\}$. With $|X|\le8$ Siriaisa runs with $c_0$ enumerating every independent subset of $X$; with $|X|>8$ it runs in its default configuration. The integer program is solved for $n\le1300$, on $174$ graphs. Every check of the script holds (Proposition~\ref{prop:checks}). On all $261$ graphs $|S|\le|c_0|$; on the $171$ graphs with $|X|\le8$, $|c_0|\le L+|X|$ and $L\le i(G)$.
+
+Table~\ref{tab:almosttree} reports, on the $174$ graphs with $n\le1300$, the number of graphs on which the candidate $c_0$ formed by the enumeration alone (with $I=\emptyset$ and a greedy subset of $X$ when $|X|>8$) and the output $S$ are optimal, and the largest ratios; on the $114$ graphs with $|X|\le8$ among them, $L<i(G)$ on $8$.
+\begin{table}[h]
+\centering
+\begin{tabular}{llrrrrr}
+\hline
+family & $|X|$ & graphs & $c_0=i$ & $\max|c_0|/i$ & $S=i$ & $\max|S|/i$\\
+\hline
+tree $+$ $k$ vertices & $\le8$ & 36 & 35 & 1.0027 & 36 & 1\\
+ & $>8$ & 12 & 2 & 1.0882 & 12 & 1\\
+tree $+$ edges & $\le8$ & 30 & 23 & 1.0250 & 30 & 1\\
+ & $>8$ & 12 & 0 & 1.1081 & 12 & 1\\
+hubs & $\le8$ & 30 & 30 & 1 & 30 & 1\\
+ & $>8$ & 12 & 0 & 1.9107 & 7 & 1.5893\\
+formula & $\le8$ & 18 & 18 & 1 & 18 & 1\\
+ & $>8$ & 24 & 0 & 32.5 & 24 & 1\\
+\hline
+total & & 174 & 108 & 32.5 & 169 & 1.5893\\
+\hline
+\end{tabular}
+\caption{Siriaisa 0.1.0 on graphs with a planted feedback vertex set $X$ and $n\le1300$ (\texttt{car\_almost\_tree.py}).}\label{tab:almosttree}
+\end{table}
+The five graphs on which $|S|>i(G)$ are hub graphs with $|X|\in\{12,16\}$: $(|S|,i(G))=(41,38)$ for $n=200$, and $(256,227)$, $(229,197)$, $(218,180)$, $(267,168)$ for $n=1000$.
+
+On the $87$ graphs with $n\approx5000$ the integer program is not solved; Table~\ref{tab:almosttree5000} reports what the output proves there. On the $57$ graphs with $|X|\le8$, Theorem~\ref{thm:cert} gives $L\le i(G)\le|S|\le L+|X|$: $|S|=L$, so $S$ is a minimum independent dominating set, on $51$ of them; on the nine formula graphs $|S|=k$ on the two others with $|S|>L$, so $S$ is minimum by Theorem~\ref{thm:dichotomy}; on the four remaining graphs, trees plus edges, $|S|-L\le3$ and $|S|/i(G)\le|S|/L\le1965/1962$. On the $12$ formula graphs with $|X|>8$, $|S|=k<t$, so $S$ is a minimum independent dominating set and a satisfying assignment by Theorem~\ref{thm:dichotomy}, without $L$ and without the integer program. So the output is a minimum independent dominating set on $65$ of the $87$ graphs, proved from the output alone. On the $18$ trees and hub graphs with $|X|>8$ nothing is certified, and $|S|<|c_0|$ on all of them.
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrrr}
+\hline
+family & $|X|\le8$ & $S$ minimum & $\max|S|/L$ & $|X|>8$ & $S$ minimum\\
+\hline
+tree $+$ $k$ vertices & 18 & 18 & 1 & 6 & --\\
+tree $+$ edges & 15 & 11 & 1.0015 & 6 & --\\
+hubs & 15 & 15 & 1 & 6 & --\\
+formula & 9 & 9 & 4/3 & 12 & 12\\
+\hline
+total & 57 & 53 & & 30 & 12\\
+\hline
+\end{tabular}
+\caption{The $87$ graphs with $n\approx5000$ (\texttt{car\_almost\_tree.py}): the graphs on which $S$ is proved minimum by Theorem~\ref{thm:cert} ($|S|=L$) or Theorem~\ref{thm:dichotomy} ($|S|=k$ on formula graphs), and the largest certified bound $|S|/L$; ``--'' means that no certificate is available.}\label{tab:almosttree5000}
+\end{table}
+
+\paragraph{\texttt{car\_sqrt\_ratio.py}.} The 30 graphs have a planted feedback vertex set of at most $\lfloor\sqrt n\rfloor$ vertices: hub graphs and random trees plus random edges with $n\in\{64,144,256\}$ and $|X|=\lfloor\sqrt n\rfloor\in\{8,12,16\}$, three of each, and formula graphs $G_{\varphi,t}$ of random formulas with $N\in\{2,3,4,5\}$ variables and $2N+1$ clauses, $t=N^2(2N+1)+2N$, $n\in\{124,489,1376,3145\}$ and $|X|=2N$, three of each. Siriaisa runs twice: with $c_0$ enumerating every independent subset of $X$ (full configuration), and in the linear-time configuration with the guided choices. The integer program is solved for $n\le1500$, that is on all graphs except the three formula graphs with $N=5$. Every check of the script holds; Proposition~\ref{prop:checks} gives all of them except one direction of the check on the linear-time configuration for formula graphs. From the outputs the following holds on these graphs.
+\begin{itemize}
+\item By Theorem~\ref{thm:cert}, $L\le i(G)\le|S|$ for the certified lower bound $L$ of the full configuration, so $|S|/i(G)\le|S|/L$ without the integer program. For both configurations $|S|/L\le5/3$ on all $30$ graphs; the largest values are $5/3$, $3/2$ and $4/3$, on formula graphs with $N=5$, $N=3$ and $N=4$, and on the hub graphs and the trees plus edges $|S|/L\le9/8$.
+\item In the full configuration $|S|=L$ on $16$ graphs (the nine hub graphs, three trees plus edges and four formula graphs), so the output is a minimum independent dominating set there by Theorem~\ref{thm:cert} alone.
+\item On every formula graph $N<t$, and both configurations return $N$ vertices; by Theorem~\ref{thm:certformula} the output is a minimum independent dominating set, also for $N=5$, where the integer program is not solved, and it is a satisfying assignment, which certifies that the twelve formulas are satisfiable.
+\item With the integer program, the output of the full configuration equals $i(G)$ on all $27$ graphs where it is solved; with the formula graphs with $N=5$, on all $30$. In the linear-time configuration the output equals $i(G)$ on $28$ graphs; on the two others, hub graphs, $(|S|,i(G))=(36,32)$ for $n=144$ and $(54,49)$ for $n=256$. So on these $30$ graphs the output satisfies $|S|\le\lfloor\sqrt n\rfloor\,i(G)$ in both configurations, as Theorem~\ref{thm:sqrtsiriaisa} gives for the full configuration on every graph of $\mathcal{T}_{\sqrt{}}$.
+\item The part $D^*\cap X$ of the optimum $D^*$ returned by the integer program is among the guided choices on $12$ of the $27$ graphs where it is solved (two hub graphs, two trees plus edges and eight formula graphs), the case in which Theorem~\ref{thm:guided} gives $|S|\le\lfloor\sqrt n\rfloor\,i(G)$ for the linear-time configuration.
+\end{itemize}
+
+\paragraph{\texttt{car\_sqrt\_adversarial.py}.} The 40 graphs are the graphs $G_{\varphi,t}$ with $t=N^2q+2N$ of formulas of width $3$ with $N\in\{3,4,5,6\}$ variables, five for each $N$ and family: $20$ with a planted unique satisfying assignment $\tau$ ($q$ between $7$ and $12$ clauses, $n$ between $489$ and $5340$), and $20$ unsatisfiable formulas reduced to minimal unsatisfiable ones ($q$ between $8$ and $13$, $n$ between $630$ and $6252$); every graph has $2N\le\lfloor\sqrt n\rfloor$ and the modulator $X_\varphi$ is given. Siriaisa runs with $c_0$ enumerating the $3^N$ independent subsets of $X_\varphi$ and in the linear-time configuration. Every check of the script holds, as Proposition~\ref{prop:advchecks} requires. From the outputs the following holds.
+\begin{itemize}
+\item On the $20$ formulas with a unique satisfying assignment, both outputs have $N$ vertices, so both are $D_\tau$, the minimum independent dominating set (Theorems~\ref{thm:adversarial} and~\ref{thm:dichotomy}): the linear-time configuration returns the planted assignment on all $20$, also on the $6$ on which $D_\tau$ is not a guided choice ($N=4$: one, $N=5$: four, $N=6$: one). The case $|S_{\mathrm{lin}}|>\sqrt n\,i(G)$ of Theorem~\ref{thm:adversarial}(2) does not occur. The certified lower bound is $L=N$ on all $20$.
+\item On the $20$ unsatisfiable formulas, both outputs have exactly $t+N$ vertices, so both are minimum independent dominating sets by Theorem~\ref{thm:unsatbound} ($t\ge3=W$, and the three literals of a clause belong to three different variables). The certified lower bound $L$ of $c_0$ satisfies $t+N-L\in\{0,1,2,3\}$: $0$ for $N=3$, $1$ for $N=4$, $1$ or $2$ for $N=5$, and $2$ or $3$ for $N=6$.
+\end{itemize}
+So on all $40$ graphs both configurations return a minimum independent dominating set, proved from the output alone, without an integer program.
+
+\section{Lean formalization}\label{sec:lean}
+The modules of the Lean~4 project formalize the following statements.
+\begin{itemize}
+\item \texttt{AlmostTree.Basic}, \texttt{AlmostTree.Modulator} and \texttt{AlmostTree.C0} formalize Section~\ref{sec:choice} and Theorem~\ref{thm:almosttree}.
+\begin{itemize}
+\item Lemma~\ref{lem:valid} is \texttt{AlmostTree.choice\_isIDS}.
+\item Lemma~\ref{lem:restriction} is \texttt{forestSol\_of\_ids} and \texttt{lower\_bound}.
+\item Theorem~\ref{thm:almosttree} is \texttt{c0\_isIDS}, \texttt{c0\_lower\_bound}, \texttt{c0\_additive}, \texttt{c0\_gap} and \texttt{one\_plus\_eps}.
+\item \texttt{c0\_ratio} is the ratio $1+|X|/|C|$, and \texttt{forest\_free} states that $G[F_I]$ is acyclic when $G-X$ is.
+\end{itemize}
+\item \texttt{AlmostTree.Formula} formalizes Section~\ref{sec:formula}.
+\begin{itemize}
+\item Lemma~\ref{lem:formulaforest} is \texttt{literals\_forest} and \texttt{card\_litSet}.
+\item Theorem~\ref{thm:decode} is \texttt{assign\_isIDS}, \texttt{card\_assignSet}, \texttt{clause\_copies}, \texttt{card\_ge\_of\_clause}, \texttt{decode\_of\_card\_lt} and \texttt{unsat\_card}.
+\item Theorem~\ref{thm:c0formula} is \texttt{assign\_choice} and \texttt{c0\_decides}.
+\item The combinatorial core of Theorem~\ref{thm:formulahard} is \texttt{ratio\_decides} (a set within a factor $\rho$ of every independent dominating set, with $\rho N<t$, has fewer than $t$ vertices exactly when $\varphi$ is satisfiable) and \texttt{additive\_decides} (the same for $i(G)+c|X_\varphi|$ with $N+2cN<t$).
+\end{itemize}
+\item \texttt{AlmostTree.Sqrt} formalizes Section~\ref{sec:sqrt}.
+\begin{itemize}
+\item \texttt{card\_fvertex}, \texttt{sqrtCopies}, \texttt{sqrt\_gap} and \texttt{sqrt\_bound\_lt} (the inequality $c\sqrt n\,N<t$).
+\item \texttt{litSet\_le\_sqrt} ($2N\le\lfloor\sqrt n\rfloor$).
+\item \texttt{sqrt\_decides} (a set within $c\sqrt n$ of every independent dominating set has fewer than $t$ vertices exactly when $\varphi$ is satisfiable).
+\item \texttt{c0\_sqrt\_ratio} (a set no larger than the output of $c_0$ with $|X|\le s$, $s\ge2$, and with one vertex when $i(G)\le1$, has at most $s\,i(G)$ vertices).
+\item Theorem~\ref{thm:guided} is \texttt{IsGuidedOutput}, \texttt{guided\_isIDS}, \texttt{guided\_additive} and \texttt{guided\_sqrt\_ratio}.
+\end{itemize}
+\item \texttt{AlmostTree.Siriaisa} states the results for the output.
+\begin{itemize}
+\item \texttt{IsSiriaisaOutput} (an independent dominating set no larger than the output of $c_0$, with one vertex when $i(G)\le1$) and \texttt{IsGuidedSiriaisaOutput} (the same for the guided choices) record the properties of $c_{18}$ used in the proofs.
+\item \texttt{siriaisa\_additive}, \texttt{siriaisa\_one\_plus\_eps}, \texttt{siriaisa\_sqrt\_ratio}, \texttt{guided\_siriaisa\_additive}, \texttt{guided\_siriaisa\_sqrt\_ratio}, \texttt{siriaisa\_decides} and \texttt{guided\_siriaisa\_formula} are Theorems~\ref{cor:ensemble}, \ref{thm:sqrtsiriaisa}, \ref{thm:guided}, \ref{thm:c0formula} and~\ref{thm:satruntime} for the output.
+\item Theorem~\ref{thm:cert} is \texttt{siriaisa\_certificate}, \texttt{siriaisa\_certified\_ratio} and \texttt{siriaisa\_optimal\_of\_eq}.
+\item Corollary~\ref{cor:certforest} is \texttt{siriaisa\_forest}.
+\item Theorem~\ref{thm:certformula} is \texttt{ids\_card\_ge} and \texttt{siriaisa\_formula\_optimal}.
+\item Theorem~\ref{thm:dichotomy} is \texttt{card\_le\_of\_no\_clause}, \texttt{formula\_dichotomy}, \texttt{formula\_card\_eq\_optimal}, \texttt{formula\_eq\_assignSet}, \texttt{formula\_unique} and \texttt{sqrt\_dichotomy}.
+\item Theorem~\ref{thm:adversarial} is \texttt{siriaisa\_unique\_planted}, \texttt{guided\_formula\_outcome}, \texttt{guided\_unique\_planted}, \texttt{guided\_miss\_of\_large} and \texttt{guided\_sqrt\_outcome}.
+\item Theorem~\ref{thm:unsatbound} is \texttt{unsat\_card\_ge} and \texttt{unsat\_optimal\_of\_card\_eq}.
+\end{itemize}
+\end{itemize}
+The tree dynamic program, the running time, the polynomial-time reductions, Proposition~\ref{prop:hard} and Proposition~\ref{prop:subexp} are not formalized. The statements are compared by \texttt{lake comparator} (\texttt{Challenge.lean} against \texttt{Solution.lean}, 55 statements).
+
+\section*{Acknowledgments}
+The author would like to thank Royce Ortiz for his support, which made it possible for the author to have access to the AI tool used in this work. The author used Claude Sonnet 5.5 to assist in deriving the proofs, in writing the Lean 4 formalization, and in preparing this manuscript. After using this tool, the author reviewed and edited the content as needed and takes full responsibility for the content of the publication.
+\bibliographystyle{plainurl}
+\bibliography{biblio}
+\end{document}
